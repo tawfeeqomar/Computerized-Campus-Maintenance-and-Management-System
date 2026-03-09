@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  name          String
+  role          UserRole
+  department    String?
+  avatar        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  
+  posts               Post[]
+  notifications       Notification[] @relation("UserNotifications")
+  notificationPrefs    NotificationPreference? @relation("UserPreferences")
+  postViews           PostView[] @relation("UserPostViews")
+  
+  @@map("users")
+}
+
+model Post {
+  id              String   @id @default(cuid())
+  title           String
+  description     String
+  status          PostStatus
+  priority        PostPriority?
+  roomNumber      String?  @map("room_number")
+  images          String[]
+  authorId        String   @map("author_id")
+  author          User     @relation(fields: [authorId], references: [id])
+  assignedTo      String?  @map("assigned_to")
+  assignedBy      String?  @map("assigned_by")
+  assignedAt      DateTime? @map("assigned_at")
+  completedBy     String?  @map("completed_by")
+  completedAt     DateTime? @map("completed_at")
+  completionNotes String?  @map("completion_notes")
+  pendingFinalization Boolean @default(false) @map("pending_finalization")
+  resolvedAt      DateTime? @map("resolved_at")
+  resolvedBy      String?  @map("resolved_by")
+  deletionDeadline DateTime? @map("deletion_deadline")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  notifications   Notification[] @relation("PostNotifications")
+  views           PostView[] @relation("PostViews")
+  
+  @@index([authorId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([assignedTo])
+  @@index([pendingFinalization])
+  @@map("posts")
+}
+
+enum UserRole {
+  student
+  hod
+  department
+}
+
+enum PostStatus {
+  posted
+  working
+  resolved
+}
+
+enum PostPriority {
+  low
+  medium
+  high
+  critical
+}
+
+// Notification system models
+model Notification {
+  id            String            @id @default(cuid())
+  userId        String            @map("user_id")
+  user          User              @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  type          NotificationType
+  title         String
+  message       String
+  data          Json?
+  read          Boolean           @default(false)
+  readAt        DateTime?         @map("read_at")
+  channel       NotificationChannel @default(IN_APP)
+  priority      NotificationPriority @default(NORMAL)
+  actionUrl     String?           @map("action_url")
+  postId        String?           @map("post_id")
+  post          Post?             @relation("PostNotifications", fields: [postId], references: [id], onDelete: Cascade)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  
+  @@index([userId, read])
+  @@index([userId, createdAt])
+  @@index([postId])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id            String            @id @default(cuid())
+  userId        String            @unique @map("user_id")
+  user          User              @relation("UserPreferences", fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Email preferences
+  emailPostCreated        Boolean @default(true) @map("email_post_created")
+  emailPostViewed         Boolean @default(true) @map("email_post_viewed")
+  emailStatusChanged      Boolean @default(true) @map("email_status_changed")
+  emailPostAssigned       Boolean @default(true) @map("email_post_assigned")
+  emailPostResolved       Boolean @default(true) @map("email_post_resolved")
+  emailPostCommented      Boolean @default(true) @map("email_post_commented")
+  
+  // Push preferences
+  pushPostCreated         Boolean @default(true) @map("push_post_created")
+  pushPostViewed          Boolean @default(false) @map("push_post_viewed")
+  pushStatusChanged       Boolean @default(true) @map("push_status_changed")
+  pushPostAssigned        Boolean @default(true) @map("push_post_assigned")
+  pushPostResolved        Boolean @default(true) @map("push_post_resolved")
+  
+  // In-app preferences
+  inAppPostCreated        Boolean @default(true) @map("in_app_post_created")
+  inAppPostViewed         Boolean @default(true) @map("in_app_post_viewed")
+  inAppStatusChanged      Boolean @default(true) @map("in_app_status_changed")
+  inAppPostAssigned       Boolean @default(true) @map("in_app_post_assigned")
+  inAppPostResolved        Boolean @default(true) @map("in_app_post_resolved")
+  
+  // Global settings
+  quietHoursEnabled       Boolean @default(false) @map("quiet_hours_enabled")
+  quietHoursStart         String? @map("quiet_hours_start")
+  quietHoursEnd           String? @map("quiet_hours_end")
+  digestEnabled           Boolean @default(false) @map("digest_enabled")
+  digestFrequency         DigestFrequency @default(DAILY) @map("digest_frequency")
+  
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  
+  @@map("notification_preferences")
+}
+
+model PostView {
+  id            String            @id @default(cuid())
+  postId        String            @map("post_id")
+  post          Post              @relation("PostViews", fields: [postId], references: [id], onDelete: Cascade)
+  viewedBy      String            @map("viewed_by")
+  viewer        User              @relation("UserPostViews", fields: [viewedBy], references: [id], onDelete: Cascade)
+  viewedAt      DateTime          @default(now()) @map("viewed_at")
+  
+  @@unique([postId, viewedBy])
+  @@index([postId])
+  @@index([viewedBy])
+  @@index([viewedAt])
+  @@map("post_views")
+}
+
+enum NotificationType {
+  POST_CREATED
+  POST_VIEWED
+  POST_STATUS_CHANGED
+  POST_ASSIGNED
+  POST_COMPLETED
+  POST_PENDING_FINALIZATION
+  POST_RESOLVED
+  POST_COMMENTED
+  POST_UPDATED
+  POST_DELETED
+  USER_MENTIONED
+  ASSIGNMENT_REMINDER
+  RESOLUTION_REMINDER
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  PUSH
+  SMS
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum DigestFrequency {
+  HOURLY
+  DAILY
+  WEEKLY
+}
+
